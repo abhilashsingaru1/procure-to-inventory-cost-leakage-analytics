@@ -1,0 +1,186 @@
+---
+title: "Procure-to-Inventory Cost Leakage Analysis"
+author: "Supply Chain Analytics Project"
+output:
+  html_document:
+    toc: true
+    number_sections: true
+    theme: flatly
+    df_print: paged
+---
+
+# Executive Summary
+
+This report analyzes procurement transactions to quantify how supplier pricing behavior and delivery reliability impact:
+
+- Procurement cost leakage  
+- Supplier risk  
+- Inventory requirements  
+- Working capital investment  
+
+The goal is to identify **cost-saving opportunities and cash-flow improvements** across Procurement, Inventory Planning and Finance.
+
+---
+
+# Setup
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+
+library(tidyverse)
+library(here)
+
+df <- read_csv(here("data","processed","feature_engineered.csv"), show_col_types = FALSE)
+supplier_leakage <- read_csv(here("data","processed","supplier_leakage.csv"), show_col_types = FALSE)
+category_leakage <- read_csv(here("data","processed","category_leakage.csv"), show_col_types = FALSE)
+supplier_variability <- read_csv(here("data","processed","supplier_variability.csv"), show_col_types = FALSE)
+working_capital <- read_csv(here("data","processed","working_capital_impact.csv"), show_col_types = FALSE)
+
+total_spend <- sum(df$spend)
+total_leakage <- sum(df$price_leakage)
+
+top_supplier <- supplier_leakage %>% arrange(desc(total_leakage)) %>% slice(1)
+top_category <- category_leakage %>% arrange(desc(total_leakage)) %>% slice(1)
+
+total_inventory_value <- sum(working_capital$inventory_value)
+
+leakage_pct <- round(total_leakage/total_spend*100,1)
+top_supplier_pct <- round(top_supplier$total_leakage/total_leakage*100,1)
+top_category_pct <- round(top_category$total_leakage/total_leakage*100,1)
+```
+
+---
+
+# Executive KPI Dashboard
+
+```{r}
+kpi <- tibble(
+  Metric = c("Total Spend",
+             "Total Price Leakage",
+             "Leakage % of Spend",
+             "Working Capital Locked in Inventory"),
+  Value = c(
+    scales::dollar(total_spend),
+    scales::dollar(total_leakage),
+    paste0(leakage_pct,"%"),
+    scales::dollar(total_inventory_value)
+  )
+)
+kpi
+```
+
+---
+
+# Key Insights
+
+- **`r scales::dollar(total_leakage)`** lost due to pricing leakage  
+- Leakage equals **`r leakage_pct`% of total procurement spend**
+- Top supplier contributes **`r top_supplier_pct`% of leakage**
+- Top category contributes **`r top_category_pct`% of leakage**
+
+---
+
+# Supplier Leakage Analysis
+
+```{r}
+supplier_leakage %>% arrange(desc(total_leakage))
+```
+
+```{r}
+supplier_leakage %>%
+  ggplot(aes(x=reorder(supplier,total_leakage), y=total_leakage))+
+  geom_col(fill="#e63946")+
+  coord_flip()+
+  labs(title="Suppliers Driving Cost Leakage",
+       x="Supplier", y="Total Leakage")
+```
+
+### Business Insight
+A small group of suppliers drive most of the leakage → **targeted renegotiation opportunity.**
+
+---
+
+# Category Leakage Analysis
+
+```{r}
+category_leakage %>% arrange(desc(total_leakage))
+```
+
+```{r}
+category_leakage %>%
+  ggplot(aes(x=reorder(item_category,total_leakage), y=total_leakage))+
+  geom_col(fill="#457b9d")+
+  coord_flip()+
+  labs(title="Leakage by Category",
+       x="Category", y="Total Leakage")
+```
+
+### Business Insight
+Specific categories show systematic pricing variance → **contract compliance issue.**
+
+---
+
+# Supplier Reliability Risk
+
+```{r}
+supplier_variability
+```
+
+```{r}
+supplier_variability %>%
+  ggplot(aes(avg_lead_time, sd_lead_time, size=orders, label=supplier))+
+  geom_point(color="#f4a261")+
+  geom_text(vjust=-0.8)+
+  labs(title="Supplier Reliability Risk Matrix",
+       x="Average Lead Time", y="Lead Time Variability")
+```
+
+### Business Insight
+High variability suppliers force planners to hold more safety stock.
+
+---
+
+# Working Capital Impact
+
+```{r}
+working_capital %>% arrange(desc(inventory_value))
+```
+
+```{r}
+working_capital %>%
+  ggplot(aes(x=reorder(supplier,inventory_value), y=inventory_value))+
+  geom_col(fill="#2a9d8f")+
+  coord_flip()+
+  labs(title="Working Capital Locked in Inventory",
+       x="Supplier", y="Inventory Value")
+```
+
+### Business Insight
+Supplier variability directly increases inventory investment and reduces cash availability.
+
+---
+
+# Recommendations
+
+## Procurement
+- Enforce negotiated pricing contracts  
+- Renegotiate top leakage suppliers  
+- Focus sourcing reviews on high-leakage categories  
+
+## Inventory Planning
+- Reduce reliance on high-variability suppliers  
+- Track supplier performance continuously  
+- Optimize safety stock using reliability metrics  
+
+## Finance
+- Reduce leakage → improve margins  
+- Reduce safety stock → free working capital  
+- Improve cash conversion cycle  
+
+---
+
+# Conclusion
+
+This project demonstrates how **procurement pricing behavior and supplier reliability drive inventory and working capital outcomes**.
+
+Integrating sourcing and inventory analytics enables data-driven supply chain decision-making.
